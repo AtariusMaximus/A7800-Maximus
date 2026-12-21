@@ -18,6 +18,8 @@ case "$(uname -s)" in
     if [ "$(uname -m)" = arm64 ]; then platform=macos-arm64; else platform=macos-x64; fi
     args+=(OSD=sdl USE_LIBSDL=1)  # MAME defaults to SDL3 on macOS; A7800's build uses SDL2 everywhere
     export PATH="${SDL2_PREFIX:?set SDL2_PREFIX}/bin:$PATH"
+    # some OSD files include <SDL2/SDL.h>, which sdl2-config's -I.../include/SDL2 doesn't cover
+    export CPATH="$SDL2_PREFIX/include${CPATH:+:$CPATH}" LIBRARY_PATH="$SDL2_PREFIX/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
     ;;
   *) echo "unknown system $(uname -s)"; exit 1 ;;
 esac
