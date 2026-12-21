@@ -1,0 +1,28 @@
+From 48be0cfc17f4e767c31f0caafe2759690535fe3a Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 17:15:46 +0000
+Subject: [PATCH] romload: also search <rompath>/<list> for software list
+ items, as MAME 0.188 did
+
+A7800 5.2 found highscre.bin (hiscore and xm items) in roms/a7800.zip.
+Current MAME only searched roms/a7800/hiscore and roms/hiscore, so High
+Score Cart and XM games failed with missing files.
+---
+ src/emu/romload.cpp | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/src/emu/romload.cpp b/src/emu/romload.cpp
+index 476dc8f1..1b19cb5d 100644
+--- a/src/emu/romload.cpp
++++ b/src/emu/romload.cpp
+@@ -152,6 +152,10 @@ std::vector<std::string> make_software_searchpath(software_list_device &swlist,
+ 	for (software_info const *i : parents)
+ 		result.emplace_back(i->shortname());
+ 
++	// A7800: also search <rompath>/<list>, as MAME 0.188 and A7800 5.2 did, so
++	// highscre.bin for the hiscore and xm items is found in roms/a7800.zip
++	result.emplace_back(swlist.list_name());
++
+ 	return result;
+ }
+ 
