@@ -49,5 +49,10 @@ if [ "${platform%-*}" = macos ]; then
   codesign --force -s - "$out/$exe"
 fi
 
+# Smoke test: the program starts and has all eight A7800 machine names that Maximus78 uses.
+names=$("$out/$exe" -listfull | awk '{print $1}' | tr -d '\r' | grep -cE '^a7800(p)?(u1|u2|dev)?$' || true)
+if [ "$names" != 8 ]; then echo "expected 8 a7800 machines, found $names"; "$out/$exe" -listfull || true; exit 1; fi
+echo "Smoke test passed: $("$out/$exe" -version | tr -d '\r')"
+
 (cd dist && rm -f "$(basename "$out").zip" && if command -v zip >/dev/null; then zip -qr "$(basename "$out").zip" "$(basename "$out")"; else 7z a -bd -tzip "$(basename "$out").zip" "$(basename "$out")" >/dev/null; fi)
 echo "Built $out.zip"
