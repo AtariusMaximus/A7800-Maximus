@@ -1,0 +1,58 @@
+# Builds A7800 (pinned upstream source + the patches in patches/) for Linux and Mac.
+# The finished programs are under each run's Artifacts; pushing a tag like v1.0 also makes a release.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    # Ubuntu 22.04 for an older glibc, so the build runs on more distros; g++-9 because the source predates newer compilers.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq g++-9 python3 libsdl2-dev libsdl2-ttf-dev libfontconfig1-dev libxinerama-dev libxi-dev libasound2-dev libpulse-dev
+      - name: Build
+        run: scripts/build-linux.sh "${GITHUB_REF_NAME//\//-}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: a7800-linux-x64
+          path: dist/*.tar.gz
+
+  mac:
+    # Intel build: runs on Intel Macs and, through Rosetta, on Apple Silicon (the source predates ARM Macs).
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: brew install sdl2 sdl2_ttf
+      - name: Build
+        run: scripts/build-mac.sh "${GITHUB_REF_NAME//\//-}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: a7800-mac
+          path: dist/*.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, mac]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "A7800 for Maximus78 $GITHUB_REF_NAME" --notes "A7800 built for Linux (x86-64) and Mac (Intel; runs on Apple Silicon through Rosetta)."
