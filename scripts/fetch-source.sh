@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Checks out the pinned A7800 source into ./src-a7800 and applies this repo's patches.
+# Checks out the pinned MAME source (mame/UPSTREAM) into ./src-mame and applies A7800's changes (mame/patches).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-url=$(sed -n 1p UPSTREAM); rev=$(sed -n 2p UPSTREAM)
-rm -rf src-a7800
-git init -q src-a7800
-git -C src-a7800 fetch -q --depth 1 "$url" "$rev"
-git -C src-a7800 checkout -q FETCH_HEAD
-for p in patches/*.patch; do
+url=$(sed -n 1p mame/UPSTREAM); rev=$(sed -n 2p mame/UPSTREAM)
+rm -rf src-mame
+git init -q src-mame
+git -C src-mame fetch -q --depth 1 "$url" "$rev"
+git -C src-mame -c core.autocrlf=false checkout -q FETCH_HEAD
+for p in mame/patches/*.patch; do
   echo "Applying $p"
-  git -C src-a7800 apply --whitespace=nowarn "../$p"
+  git -C src-mame apply --whitespace=nowarn "../$p"
 done
