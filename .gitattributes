@@ -1,0 +1,4 @@
+# Patches must keep LF line endings or git apply fails on Windows checkouts.
+*.patch -text
+*.sh text eol=lf
+*.lua text eol=lf
