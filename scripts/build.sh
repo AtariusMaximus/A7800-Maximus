@@ -16,7 +16,7 @@ case "$(uname -s)" in
   MINGW*|MSYS*) platform=windows-x64; exe=a7800.exe ;;
   Darwin*)
     if [ "$(uname -m)" = arm64 ]; then platform=macos-arm64; else platform=macos-x64; fi
-    args+=(USE_LIBSDL=1)
+    args+=(OSD=sdl USE_LIBSDL=1)  # MAME defaults to SDL3 on macOS; A7800's build uses SDL2 everywhere
     export PATH="${SDL2_PREFIX:?set SDL2_PREFIX}/bin:$PATH"
     ;;
   *) echo "unknown system $(uname -s)"; exit 1 ;;

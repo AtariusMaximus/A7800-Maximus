@@ -108,6 +108,9 @@ def main():
         key = f"{i:04d}"
         res = {"id": key, "rom": str(rom.relative_to(a.roms)), "pal": info["pal"], "xm": info["xm"]}
         for tag, emu in (("ref", a.ref), ("new", a.new)):
+            if all(snapfile(out / tag / key, s).exists() for s in SHOTS):
+                res[tag + "_rc"], res[tag + "_err"], res[tag + "_secs"] = "kept", "", 0
+                continue  # already captured by an earlier, interrupted run
             rc, err, secs = run(emu, rom, info, out / tag / key, a.rompath, a.timeout)
             res[tag + "_rc"] = rc
             res[tag + "_err"] = err.strip().replace("\n", " | ")
