@@ -1,0 +1,22 @@
+# Builds the old A7800 5.2 (MAME 0.188 based) for Linux, as the reference the new build is compared with
+# (tools/compare). Run it by hand from the Actions tab.
+name: Legacy A7800 5.2
+
+on:
+  workflow_dispatch:
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq g++-9 python3 libsdl2-dev libsdl2-ttf-dev libfontconfig1-dev libxinerama-dev libxi-dev libasound2-dev libpulse-dev
+      - name: Build
+        run: legacy/build-linux.sh "${GITHUB_REF_NAME//\//-}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: a7800-5.2-linux-x64
+          path: dist/*.tar.gz

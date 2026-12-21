@@ -1,50 +1,75 @@
 # A7800 for Maximus78
 
-Work on [A7800](https://github.com/7800-devtools/a7800), the Atari 7800 emulator, for
-[Maximus78](https://github.com/AtariusMaximus/Maximus78-Avalonia).
+[A7800](https://github.com/7800-devtools/a7800), the Atari 7800 emulator, rebuilt on current MAME for
+[Maximus78](https://github.com/AtariusMaximus/Maximus78-Avalonia). It runs natively on Windows, Linux, Apple Silicon
+Macs and Intel Macs.
 
-For playing, use the official A7800 5.2 downloads (Windows, Linux, and Intel Mac):
-https://7800.8bitdev.org/index.php/A7800_Emulator#Download_and_Installation_Notes
+A7800 5.2 is a fork of MAME 0.188 (2017). This repository carries A7800's 7800 changes over to current MAME and builds
+only the 7800 driver:
 
-## Plan
+- Cartridges: A7800's bankset carts, POKEY at $450 and $800, SuperGame/Activision/Absolute mappers, XM (with YM2151 and
+  POKEY), the High Score Cart and Versaboard, chosen from the .a78 header the way A7800 does it.
+- Controllers: ProLine and VCS joysticks, paddles, lightgun, driving wheel, CX22 trak-ball, keypad, Amiga and ST mice
+  (`-joy1` / `-joy2` options, or the slot menu).
+- Video: A7800's MARIA timing (pixel-by-pixel output, DMA limits), warm/cool/hot palettes and developer mode, which shows
+  MARIA's DMA use on each line.
+- The Atari BIOS is optional, as in A7800.
+- A7800's defaults: rompath `bios;roms`, windowed, mouse and cheats on, A7800's keys.
 
-A7800 is a fork of a 2017-era MAME, from before MAME ran natively on Apple Silicon. The goal here is to bring A7800's
-enhancements onto current MAME (building only the 7800 driver), which gives native ARM Macs, current compilers and MAME's
-window embedding. Current MAME already has XM, XBoarD, the High Score Cart and most of A7800's cartridge types. Still to
-port: bankset carts, A7800's controller bus (lightgun, paddles, trak-ball, mice, keypad, driving), the optional BIOS, the
-warm/cool/hot palettes and developer (DMA) mode, and the remaining timing fixes. Accuracy will be checked by capturing
-screenshots of every PROPack ROM in both emulators and comparing them.
+## Machine names
 
-## Building A7800 5.2 with today's tools
-
-This repository doesn't copy A7800's source. It names the exact upstream commit (`UPSTREAM`: the v5.2 release, the same
-version as the Windows download) and keeps the changes as patches (`patches/`). GitHub Actions fetches the source, applies the patches and builds it.
-
-## What the patches change
-
-Only what's needed to compile the 2022 source with today's tools; the emulation is untouched:
-
-- Python 3.11+: `open(..., 'rU')` and `array.tostring()` no longer exist.
-- GNU make 4.3+: the archive step of the bundled GENie lost a space (`ar ... lib.afile.o`).
-- GCC 11+: an ambiguous overload in the bundled sol2 (Lua binding) library.
-- Linux: link ALSA explicitly (the bundled PortAudio needs it).
-
-### Building it yourself
+Same as A7800 5.2, so Maximus78 needs no change: `a7800` (warm palette), `a7800u1` (cool), `a7800u2` (hot),
+`a7800dev` (developer mode); add `p` after `a7800` for PAL (`a7800p`, `a7800pu1`, `a7800pu2`, `a7800pdev`).
 
 ```sh
-scripts/fetch-source.sh        # pinned source + patches into src-a7800/
-scripts/build-linux.sh 1.0
+a7800 a7800 -cart game.a78                 # NTSC
+a7800 a7800p -cart game.a78                # PAL
+a7800 a7800 -cart1 xm -cart2 game.a78      # XM (needs highscre.bin)
+a7800 a7800 -cart1 hiscore -cart2 game.a78 # High Score Cart (needs highscre.bin)
 ```
 
-Linux needs g++-9 and the SDL2 development packages listed in `scripts/build-linux.sh`; the program needs SDL2,
-SDL2_ttf and fontconfig at run time (installed on desktop distros).
+Put `highscre.bin` and the optional BIOS files (`7800.u7`, `7800pal.rom`) in `roms/a7800.zip`.
 
-## Running
+## Downloads
 
-`./a7800 a7800 -cart game.a78` (NTSC) or `./a7800 a7800p -cart game.a78` (PAL). Palettes: `a7800` warm, `a7800u1` cool,
-`a7800u2` hot, `a7800dev` developer mode (add `p` after `a7800` for PAL: `a7800pu1`). A7800 doesn't need the Atari BIOS file.
-In Maximus78, point Folder setup's A7800 folder at the folder holding `a7800`.
+Each GitHub release has a zip for Windows, Linux, Apple Silicon Mac and Intel Mac. Unzip it anywhere and point
+Maximus78's Folder setup at that folder. The Linux build needs SDL2, SDL2_ttf and fontconfig (installed on desktop
+distros). On a Mac, the first launch may need right-click > Open, because the build isn't notarized.
+
+## How it's built
+
+The repository doesn't copy MAME. `mame/UPSTREAM` names the exact MAME commit, and `mame/patches/` holds A7800's
+changes as four patches (cart bus, controller bus, driver and MARIA, front-end defaults). GitHub Actions fetches MAME,
+applies the patches and builds each platform. Pushing a tag such as `v6.0` makes a release with all four zips.
+
+```sh
+scripts/fetch-source.sh   # MAME at the pinned commit + patches, into src-mame/
+scripts/build.sh 6.0      # builds and packs dist/a7800-6.0-<platform>.zip
+```
+
+Linux needs GCC 11 or later and the SDL2 development packages listed in `.github/workflows/build.yml`. Windows builds in
+an MSYS2 MINGW64 shell. macOS needs an SDL2 build (`SDL2_PREFIX`); the workflow builds it statically.
+
+To change the emulator: run `scripts/fetch-source.sh`, commit your changes in `src-mame`, then regenerate the patches
+with `git -C src-mame format-patch <commit in mame/UPSTREAM> -o ../mame/patches`.
+
+## Accuracy check
+
+`tools/compare` runs every ROM in A7800 5.2 and in this build with the same inputs at the same frames, takes four
+screenshots (title screen and three in play), and compares them pixel by pixel:
+
+```sh
+python3 tools/compare/compare.py --ref path/to/a7800-5.2 --new path/to/a7800 \
+    --roms "path/to/PROPack" --rompath path/to/roms --out /tmp/compare -j 4
+```
+
+It writes `report.md` and `report.csv`. Both emulators need an X display (Xvfb on a server).
+
+## A7800 5.2
+
+The old 5.2 build (MAME 0.188 with build fixes for today's compilers) is kept in `legacy/` as the comparison reference.
+The `Legacy A7800 5.2` workflow builds it for Linux.
 
 ## License
 
-A7800 is GPL v2 or later (see the LICENSE.md in each download); the scripts and patches here are under the same terms.
+MAME and A7800 are GPL v2 or later (`COPYING.txt` in each download). The scripts and patches here are under the same terms.
