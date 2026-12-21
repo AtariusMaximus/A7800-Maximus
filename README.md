@@ -39,7 +39,7 @@ distros). On a Mac, the first launch may need right-click > Open, because the bu
 ## How it's built
 
 The repository doesn't copy MAME. `mame/UPSTREAM` names the exact MAME commit, and `mame/patches/` holds A7800's
-changes as four patches (cart bus, controller bus, driver and MARIA, front-end defaults). GitHub Actions fetches MAME,
+changes as patches (cart bus, controller bus, driver and MARIA, front-end defaults, WSYNC timing). GitHub Actions fetches MAME,
 applies the patches and builds each platform. Pushing a tag such as `v6.0` makes a release with all four zips.
 
 ```sh
