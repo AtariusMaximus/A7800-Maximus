@@ -26,7 +26,10 @@ Unzip it anywhere. Nothing needs installing.
 
 - **Windows:** the first time you run it, SmartScreen may warn about an unrecognised app. Click *More info*, then
   *Run anyway*.
-- **macOS:** the builds aren't notarized. The first time, right-click `a7800` and choose *Open*.
+- **macOS:** the builds aren't notarized, so macOS blocks them at first. In Terminal, clear the download flag on the
+  unzipped folder once (drag the folder onto the Terminal window to fill in its path):
+  `xattr -dr com.apple.quarantine ~/Downloads/a7800-v6.0-macos-arm64`.
+  Or try to run it once, click *Cancel*, then use *Open Anyway* in System Settings > Privacy & Security.
 - **Linux:** needs SDL2, SDL2_ttf and fontconfig, which desktop distributions already have.
 
 ## Playing a game
