@@ -1,0 +1,36 @@
+From 00c685615b526b23434615581d64cd0e6525c54c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 05:17:36 +0000
+Subject: [PATCH 5/5] a7800: line WSYNC release up with A7800 5.2
+
+Current MAME resumes a CPU held until a trigger one cycle later than MAME
+0.188 did, so mid-line writes after WSYNC landed one cycle (two pixels)
+late. Release the CPU one cycle before HSYNC instead.
+---
+ src/mame/atari/a7800.cpp | 10 +++++++++-
+ 1 file changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/src/mame/atari/a7800.cpp b/src/mame/atari/a7800.cpp
+index d91782ec..621c3500 100644
+--- a/src/mame/atari/a7800.cpp
++++ b/src/mame/atari/a7800.cpp
+@@ -995,7 +995,15 @@ void a7800_state::dma_wait_cb(uint64_t data)
+ void a7800_state::halt_cpu_cb(int state)
+ {
+ 	if (state)
+-		m_maincpu->spin_until_trigger(TRIGGER_HSYNC);
++	{
++		// WSYNC: hold the CPU until the next line. Current MAME's scheduler resumes a CPU waiting on a trigger
++		// one cycle later than MAME 0.188 did, so release it one cycle before HSYNC: the CPU then lines up with
++		// the beam exactly as in A7800 5.2 (checked with screenshot comparisons of raster demos).
++		attotime t = m_screen->time_until_pos((m_screen->vpos() + 1) % m_screen->height(), 0);
++		attotime const c = m_maincpu->cycles_to_attotime(1);
++		if (t > c)
++			m_maincpu->spin_until_time(t - c);
++	}
+ 	else
+ 		machine().scheduler().trigger(TRIGGER_HSYNC);
+ }
+-- 
+2.43.0
+
