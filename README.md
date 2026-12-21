@@ -65,6 +65,9 @@ python3 tools/compare/compare.py --ref path/to/a7800-5.2 --new path/to/a7800 \
 
 It writes `report.md` and `report.csv`. Both emulators need an X display (Xvfb on a server).
 
+Result for all 1309 PROPack v8.17 ROMs: [tools/compare/RESULTS.md](tools/compare/RESULTS.md). 980 match 5.2 in all four
+screenshots, 221 more have identical title screens, and no ROM that runs in 5.2 fails here.
+
 ## A7800 5.2
 
 The old 5.2 build (MAME 0.188 with build fixes for today's compilers) is kept in `legacy/` as the comparison reference.
