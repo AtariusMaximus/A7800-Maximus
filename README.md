@@ -10,6 +10,10 @@ only the 7800 driver, so you get a small, fast, native emulator with A7800's acc
 It runs the whole 7800 library, from the original retail games to the latest homebrews: bankswitching boards, POKEY
 and YM2151 sound, the XM expansion and the High Score Cartridge.
 
+> **Provided as is, without support.** A7800-Maximus is shared in the hope that it's useful, with no warranty and no
+> promise of fixes, updates or answers to questions. Issues and pull requests may not be looked at. You're welcome to
+> fork it and carry it on: [A7800_DESIGN.md](A7800_DESIGN.md) explains how the project works and how to change it.
+
 ## Download
 
 Get the latest version from the [Releases page](https://github.com/AtariusMaximus/A7800-Maximus/releases). There is a
@@ -131,6 +135,11 @@ This repository doesn't copy MAME. [mame/UPSTREAM](mame/UPSTREAM) names the MAME
 3. 7800 driver and MARIA: timing, palettes, developer mode, optional BIOS
 4. A7800 defaults: program name, ROM path, windowed mode, keys
 5. WSYNC timing, matching A7800 5.2
+6. ROM loading: find `highscre.bin` in `roms/a7800.zip`, as A7800 5.2 did
+7. ROM loading: a missing optional BIOS is not a warning, as in A7800 5.2
+
+Before changing anything, read [A7800_DESIGN.md](A7800_DESIGN.md): how the build works, step-by-step recipes, the
+command-line options front ends rely on, and lessons from earlier changes.
 
 ```sh
 scripts/fetch-source.sh   # MAME at the pinned commit with the patches applied, in src-mame/
@@ -171,4 +180,5 @@ to compare against comes from [legacy/](legacy), or from the *Legacy A7800 5.2* 
 
 ## License
 
-GPL version 2 or later, the same as MAME and A7800. Each download includes `COPYING.txt`.
+GPL version 2 or later, the same as MAME and A7800. Each download includes `COPYING.txt`. As the GPL says, the program
+is provided without any warranty, and this project offers no support (see the note at the top).
