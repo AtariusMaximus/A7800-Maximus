@@ -1,0 +1,37 @@
+From 6dc2561da926ad9879acd21399819fbbbda1ce84 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 12:14:42 -0600
+Subject: [PATCH] romload: a missing optional BIOS is not a warning, as in
+ A7800 5.2
+
+Current MAME counts a missing optional ROM as a warning and shows the
+"ROMs/disk images for this system are incorrect" screen. The 7800 BIOS
+is optional and games start without it, so A7800 5.2 users never saw
+this. Missing optional files are now only logged (with -verbose).
+---
+ src/emu/romload.cpp | 9 ++++++---
+ 1 file changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/src/emu/romload.cpp b/src/emu/romload.cpp
+index 476dc8f..f29a858 100644
+--- a/src/emu/romload.cpp
++++ b/src/emu/romload.cpp
+@@ -550,9 +550,12 @@ void rom_load_manager::handle_missing_file(const rom_entry *romp, const std::vec
+ 	if (ROM_ISOPTIONAL(romp))
+ 	{
+ 		// optional files are okay
+-		if (!is_chd_error)
+-			m_errorstring.append(string_format("OPTIONAL %s NOT FOUND%s\n", name, tried));
+-		m_warnings++;
++		// A7800: the BIOS is optional and games start without it, as in A7800 5.2, so a missing
++		// optional file is not a warning (no "ROMs are incorrect" screen); it is only logged
++		if (is_chd_error)
++			m_warnings++;
++		else
++			osd_printf_verbose("OPTIONAL %s NOT FOUND%s\n", name, tried);
+ 	}
+ 	else if (util::hash_collection(romp->hashdata()).flag(util::hash_collection::FLAG_NO_DUMP))
+ 	{
+-- 
+2.56.1.windows.2
+
