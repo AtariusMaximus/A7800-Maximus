@@ -4,12 +4,13 @@
 # libfontconfig1-dev, libxinerama-dev, libxi-dev, libasound2-dev, libpulse-dev.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# (the 5.2 build lives in legacy/)
 version=${1:-dev}
 CXX_VER=${CXX_VER:-9}
-[ -d src-a7800 ] || scripts/fetch-source.sh
+[ -d src-a7800 ] || legacy/fetch-source.sh
 make -C src-a7800 -j"$(nproc)" USE_QTDEBUG=0 NO_USE_MIDI=1 NOWERROR=1 \
   OVERRIDE_CC=gcc-$CXX_VER OVERRIDE_CXX=g++-$CXX_VER
-out=dist/a7800-$version-linux-x64
+out=dist/a7800-5.2-$version-linux-x64
 rm -rf "$out"; mkdir -p "$out"
 cp src-a7800/mame64 "$out/a7800"
 strip "$out/a7800" || true

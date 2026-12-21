@@ -1,0 +1,1727 @@
+From 12ab862954a8be2cb89faf414c4f38cd6b0e60d7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 02:46:59 +0000
+Subject: [PATCH 2/4] a7800_ctrl: controller bus from A7800 5.2
+
+ProLine and VCS joysticks, paddles, lightgun, driving wheel, CX22 trakball,
+keypad, Amiga and ST mice.
+---
+ src/devices/bus/a7800_ctrl/amigamouse.cpp |  90 +++++++++++++
+ src/devices/bus/a7800_ctrl/amigamouse.h   |  51 ++++++++
+ src/devices/bus/a7800_ctrl/ctrl.cpp       |  90 +++++++++++++
+ src/devices/bus/a7800_ctrl/ctrl.h         | 121 ++++++++++++++++++
+ src/devices/bus/a7800_ctrl/joyproline.cpp |  76 +++++++++++
+ src/devices/bus/a7800_ctrl/joyproline.h   |  52 ++++++++
+ src/devices/bus/a7800_ctrl/joystick.cpp   |  76 +++++++++++
+ src/devices/bus/a7800_ctrl/joystick.h     |  50 ++++++++
+ src/devices/bus/a7800_ctrl/keypad.cpp     | 147 ++++++++++++++++++++++
+ src/devices/bus/a7800_ctrl/keypad.h       |  57 +++++++++
+ src/devices/bus/a7800_ctrl/lightgun.cpp   | 100 +++++++++++++++
+ src/devices/bus/a7800_ctrl/lightgun.h     |  54 ++++++++
+ src/devices/bus/a7800_ctrl/paddles.cpp    | 100 +++++++++++++++
+ src/devices/bus/a7800_ctrl/paddles.h      |  58 +++++++++
+ src/devices/bus/a7800_ctrl/stmouse.cpp    |  90 +++++++++++++
+ src/devices/bus/a7800_ctrl/stmouse.h      |  51 ++++++++
+ src/devices/bus/a7800_ctrl/trackball.cpp  | 112 +++++++++++++++++
+ src/devices/bus/a7800_ctrl/trackball.h    |  51 ++++++++
+ src/devices/bus/a7800_ctrl/wheel.cpp      |  78 ++++++++++++
+ src/devices/bus/a7800_ctrl/wheel.h        |  50 ++++++++
+ 20 files changed, 1554 insertions(+)
+ create mode 100644 src/devices/bus/a7800_ctrl/amigamouse.cpp
+ create mode 100644 src/devices/bus/a7800_ctrl/amigamouse.h
+ create mode 100644 src/devices/bus/a7800_ctrl/ctrl.cpp
+ create mode 100644 src/devices/bus/a7800_ctrl/ctrl.h
+ create mode 100644 src/devices/bus/a7800_ctrl/joyproline.cpp
+ create mode 100644 src/devices/bus/a7800_ctrl/joyproline.h
+ create mode 100644 src/devices/bus/a7800_ctrl/joystick.cpp
+ create mode 100644 src/devices/bus/a7800_ctrl/joystick.h
+ create mode 100644 src/devices/bus/a7800_ctrl/keypad.cpp
+ create mode 100644 src/devices/bus/a7800_ctrl/keypad.h
+ create mode 100644 src/devices/bus/a7800_ctrl/lightgun.cpp
+ create mode 100644 src/devices/bus/a7800_ctrl/lightgun.h
+ create mode 100644 src/devices/bus/a7800_ctrl/paddles.cpp
+ create mode 100644 src/devices/bus/a7800_ctrl/paddles.h
+ create mode 100644 src/devices/bus/a7800_ctrl/stmouse.cpp
+ create mode 100644 src/devices/bus/a7800_ctrl/stmouse.h
+ create mode 100644 src/devices/bus/a7800_ctrl/trackball.cpp
+ create mode 100644 src/devices/bus/a7800_ctrl/trackball.h
+ create mode 100644 src/devices/bus/a7800_ctrl/wheel.cpp
+ create mode 100644 src/devices/bus/a7800_ctrl/wheel.h
+
+diff --git a/src/devices/bus/a7800_ctrl/amigamouse.cpp b/src/devices/bus/a7800_ctrl/amigamouse.cpp
+new file mode 100644
+index 00000000..4896f90a
+--- /dev/null
++++ b/src/devices/bus/a7800_ctrl/amigamouse.cpp
+@@ -0,0 +1,90 @@
++// license:BSD-3-Clause
++// copyright-holders:Curt Coder, Mike Saarna
++/**********************************************************************
++
++    Amiga mouse controller
++
++**********************************************************************/
++
++#include "emu.h"
++#include "amigamouse.h"
++
++
++
++//**************************************************************************
++//  DEVICE DEFINITIONS
++//**************************************************************************
++
++DEFINE_DEVICE_TYPE(A7800_AMIGAMOUSE, a7800_amigamouse_device, "a7800_amigamouse", "Amiga mouse")
++
++
++static INPUT_PORTS_START( a7800_amigamouse )
++	PORT_START("JOY")
++	PORT_BIT( 0x40, IP_ACTIVE_LOW, IPT_BUTTON1 )
++	PORT_BIT( 0x20, IP_ACTIVE_LOW, IPT_BUTTON2 )
++	PORT_BIT( 0x9F, IP_ACTIVE_HIGH, IPT_UNUSED  )
++
++	PORT_START("MOUSEX")
++	PORT_BIT( 0xff, 0x00, IPT_TRACKBALL_X ) PORT_SENSITIVITY(40) PORT_KEYDELTA(5)
++
++	PORT_START("MOUSEY")
++	PORT_BIT( 0xff, 0x00, IPT_TRACKBALL_Y ) PORT_SENSITIVITY(40) PORT_KEYDELTA(5)
++INPUT_PORTS_END
++
++
++//-------------------------------------------------
++//  input_ports - device-specific input ports
++//-------------------------------------------------
++
++ioport_constructor a7800_amigamouse_device::device_input_ports() const
++{
++	return INPUT_PORTS_NAME( a7800_amigamouse );
++}
++
++
++
++//**************************************************************************
++//  LIVE DEVICE
++//**************************************************************************
++
++//-------------------------------------------------
++//  a7800_amigamouse_device - constructor
++//-------------------------------------------------
++
++a7800_amigamouse_device::a7800_amigamouse_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock) :
++	device_t(mconfig, A7800_AMIGAMOUSE, tag, owner, clock),
++	device_a7800_control_port_interface(mconfig, *this),
++	m_joy(*this, "JOY"),
++	m_amigamousex(*this, "MOUSEX"),
++	m_amigamousey(*this, "MOUSEY")
++{
++}
++
++
++//-------------------------------------------------
++//  device_start - device-specific startup
++//-------------------------------------------------
++
++void a7800_amigamouse_device::device_start()
++{
++}
++
++
++//-------------------------------------------------
++//  a7800_joy_r - joystick read
++//-------------------------------------------------
++
++uint8_t a7800_amigamouse_device::a7800_joy_r()
++{
++	// The Amiga mouse uses 2 bits of quadrature encoding per axis.
++	// The X bits use pins 2 and 4, so encoding uses 0x02 and 0x08.
++	// The Y bits use pins 1 and 3, so encoding uses 0x01 and 0x04.
++	
++	static const uint8_t axis_lookup_x[4] = { 0x00, 0x02, 0x0a, 0x08 };
++	static const uint8_t axis_lookup_y[4] = { 0x00, 0x01, 0x05, 0x04 };
++
++	return m_joy->read() | axis_lookup_x[ m_amigamousex->read() & 0x3 ] |
++		axis_lookup_y[ m_amigamousey->read() & 0x3 ];
++}
++
++
+diff --git a/src/devices/bus/a7800_ctrl/amigamouse.h b/src/devices/bus/a7800_ctrl/amigamouse.h
+new file mode 100644
+index 00000000..6f1c294d
+--- /dev/null
++++ b/src/devices/bus/a7800_ctrl/amigamouse.h
+@@ -0,0 +1,51 @@
++// license:BSD-3-Clause
++// copyright-holders:Curt Coder
++/**********************************************************************
++
++    Amiga mouse controller
++
++**********************************************************************/
++
++#ifndef MAME_BUS_A7800_CTRL_AMIGAMOUSE_H
++#define MAME_BUS_A7800_CTRL_AMIGAMOUSE_H
++
++#pragma once
++
++#include "ctrl.h"
++
++
++
++//**************************************************************************
++//  TYPE DEFINITIONS
++//**************************************************************************
++
++// ======================> a7800_amigamouse_device
++
++class a7800_amigamouse_device : public device_t,
++							public device_a7800_control_port_interface
++{
++public:
++	// construction/destruction
++	a7800_amigamouse_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock);
++
++	// optional information overrides
++	virtual ioport_constructor device_input_ports() const override;
++
++protected:
++	// device-level overrides
++	virtual void device_start() override;
++
++	// device_a7800_control_port_interface overrides
++	virtual uint8_t a7800_joy_r() override;
++
++private:
++	required_ioport m_joy;
++	required_ioport m_amigamousex;
++	required_ioport m_amigamousey;
++};
++
++
++// device type definition
++DECLARE_DEVICE_TYPE(A7800_AMIGAMOUSE, a7800_amigamouse_device)
++
++#endif // MAME_BUS_A7800_CTRL_AMIGAMOUSE_H
+diff --git a/src/devices/bus/a7800_ctrl/ctrl.cpp b/src/devices/bus/a7800_ctrl/ctrl.cpp
+new file mode 100644
+index 00000000..ce11c3c1
+--- /dev/null
++++ b/src/devices/bus/a7800_ctrl/ctrl.cpp
+@@ -0,0 +1,90 @@
++// license:BSD-3-Clause
++// copyright-holders:Curt Coder
++/**********************************************************************
++
++    Atari Video Computer System controller port emulation
++
++**********************************************************************/
++
++#include "emu.h"
++#include "ctrl.h"
++
++
++
++//**************************************************************************
++//  DEVICE DEFINITION
++//**************************************************************************
++
++DEFINE_DEVICE_TYPE(A7800_CONTROL_PORT, a7800_control_port_device, "a7800_control_port", "Atari 7800 controller port")
++
++
++
++//**************************************************************************
++//  CARD INTERFACE
++//**************************************************************************
++
++//-------------------------------------------------
++//  device_a7800_control_port_interface - constructor
++//-------------------------------------------------
++
++device_a7800_control_port_interface::device_a7800_control_port_interface(const machine_config &mconfig, device_t &device) :
++	device_interface(device, "a7800ctrl")
++{
++	m_port = dynamic_cast<a7800_control_port_device *>(device.owner());
++}
++
++
++
++//**************************************************************************
++//  LIVE DEVICE
++//**************************************************************************
++
++//-------------------------------------------------
++//  a7800_control_port_device - constructor
++//-------------------------------------------------
++
++a7800_control_port_device::a7800_control_port_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock) :
++	device_t(mconfig, A7800_CONTROL_PORT, tag, owner, clock),
++	device_slot_interface(mconfig, *this), m_device(nullptr),
++	m_write_trigger(*this)
++{
++}
++
++
++//-------------------------------------------------
++//  device_start - device-specific startup
++//-------------------------------------------------
++
++void a7800_control_port_device::device_start()
++{
++	m_device = dynamic_cast<device_a7800_control_port_interface *>(get_card_device());
++
++}
++
++
++//-------------------------------------------------
++//  SLOT_INTERFACE( a7800_control_port_devices )
++//-------------------------------------------------
++
++#include "joyproline.h"
++#include "joystick.h"
++#include "keypad.h"
++#include "lightgun.h"
++#include "paddles.h"
++#include "wheel.h"
++#include "trackball.h"
++#include "stmouse.h"
++#include "amigamouse.h"
++
++void a7800_control_port_devices(device_slot_interface &device)
++{
++	device.option_add("proline_joystick", A7800_JOYSTICK_PROLINE);
++	device.option_add("vcs_joystick", A7800_JOYSTICK);
++	device.option_add("paddle", A7800_PADDLES);
++	device.option_add("lightgun", A7800_LIGHTGUN);
++	device.option_add("driving_wheel", A7800_WHEEL);
++	device.option_add("cx22_trakball", A7800_TRACKBALL);
++	device.option_add("keypad", A7800_KEYPAD);
++	device.option_add("amiga_mouse", A7800_AMIGAMOUSE);
++	device.option_add("st_mouse", A7800_STMOUSE);
++}
+diff --git a/src/devices/bus/a7800_ctrl/ctrl.h b/src/devices/bus/a7800_ctrl/ctrl.h
+new file mode 100644
+index 00000000..61b2214a
+--- /dev/null
++++ b/src/devices/bus/a7800_ctrl/ctrl.h
+@@ -0,0 +1,121 @@
++// license:BSD-3-Clause
++// copyright-holders:Curt Coder
++/**********************************************************************
++
++    Atari 7800 controller port emulation
++
++**********************************************************************
++
++
++**********************************************************************/
++
++#ifndef MAME_BUS_A7800_CTRL_CTRL_H
++#define MAME_BUS_A7800_CTRL_CTRL_H
++
++#pragma once
++
++
++
++
++//**************************************************************************
++//  TYPE DEFINITIONS
++//**************************************************************************
++
++class a7800_control_port_device;
++
++
++// ======================> device_a7800_control_port_interface
++
++class device_a7800_control_port_interface : public device_interface
++{
++public:
++	// construction/destruction
++	device_a7800_control_port_interface(const machine_config &mconfig, device_t &device);
++	virtual ~device_a7800_control_port_interface() { }
++
++	virtual uint8_t a7800_joy_r() { return 0xff; };
++	virtual uint8_t a7800_pot_x_r() { return 0xff; };
++	virtual uint8_t a7800_pot_y_r() { return 0xff; };
++	virtual uint8_t a7800_light_x_r() { return 0xff; };
++	virtual uint8_t a7800_light_y_r() { return 0xff; };
++	virtual void a7800_joy_w(uint8_t data) { };
++
++	virtual bool has_pot_x() { return false; }
++	virtual bool has_pot_y() { return false; }
++	virtual bool is_paddle() { return false; }
++	virtual bool is_lightgun() { return false; }
++	virtual bool has_pro_buttons() { return false; }
++
++protected:
++	a7800_control_port_device *m_port;
++};
++
++
++// ======================> a7800_control_port_device
++
++class a7800_control_port_device : public device_t,
++								public device_slot_interface
++{
++public:
++	// construction/destruction
++	template <typename T>
++	a7800_control_port_device(const machine_config &mconfig, const char *tag, device_t *owner, T &&opts, const char *dflt)
++		: a7800_control_port_device(mconfig, tag, owner, 0)
++	{
++		option_reset();
++		opts(*this);
++		set_default_option(dflt);
++		set_fixed(false);
++	}
++
++	a7800_control_port_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock = 0);
++
++	auto trigger_wr_callback() { return m_write_trigger.bind(); }
++
++	// computer interface
++
++	// Data returned by the joy_r methods:
++	// bit 0 0x01 - pin 1 - Up
++	// bit 1 0x02 - pin 2 - Down
++	// bit 2 0x04 - pin 3 - Left             
++	// bit 3 0x08 - pin 4 - Right
++	// bit 4 0x10 - pin 5 - Proline A button
++	// bit 5 0x20 - pin 6 - VCS button
++	//              pin 7 - +5V
++	//              pin 8 - GND
++	// bit 6 0x40 - pin 9 - Proline B button
++	//
++	uint8_t joy_r() { uint8_t data = 0xff; if (exists()) data = m_device->a7800_joy_r(); return data; }
++	uint8_t pot_x_r() { uint8_t data = 0xff; if (exists()) data = m_device->a7800_pot_x_r(); return data; }
++	uint8_t pot_y_r() { uint8_t data = 0xff; if (exists()) data = m_device->a7800_pot_y_r(); return data; }
++	uint8_t light_x_r() { uint16_t data = 0xff; if (exists()) data = m_device->a7800_light_x_r(); return data; }
++	uint8_t light_y_r() { uint16_t data = 0xff; if (exists()) data = m_device->a7800_light_y_r(); return data; }
++
++	void joy_w( uint8_t data ) { if ( exists() ) m_device->a7800_joy_w( data ); }
++
++	bool exists() { return m_device != nullptr; }
++	bool has_pot_x() { return exists() && m_device->has_pot_x(); }
++	bool has_pot_y() { return exists() && m_device->has_pot_y(); }
++	bool is_paddle() { return exists() && m_device->is_paddle(); }
++	bool is_lightgun() { return exists() && m_device->is_lightgun(); }
++	bool has_pro_buttons() { return exists() && m_device->has_pro_buttons(); }
++
++	void trigger_w(int state) { m_write_trigger(state); }
++
++protected:
++	// device-level overrides
++	virtual void device_start() override ATTR_COLD;
++
++	device_a7800_control_port_interface *m_device;
++
++private:
++	devcb_write_line m_write_trigger;
++};
++
++
++// device type definition
++DECLARE_DEVICE_TYPE(A7800_CONTROL_PORT, a7800_control_port_device)
++
++void a7800_control_port_devices(device_slot_interface &device);
++
++#endif // MAME_BUS_A7800_CTRL_CTRL_H
+diff --git a/src/devices/bus/a7800_ctrl/joyproline.cpp b/src/devices/bus/a7800_ctrl/joyproline.cpp
+new file mode 100644
+index 00000000..4966ef17
+--- /dev/null
++++ b/src/devices/bus/a7800_ctrl/joyproline.cpp
+@@ -0,0 +1,76 @@
++// license:BSD-3-Clause
++// copyright-holders:Curt Coder, Mike Saarna
++/**********************************************************************
++
++    Atari 7800 Prosystem joystick emulation
++
++**********************************************************************/
++
++#include "emu.h"
++#include "joyproline.h"
++
++
++
++//**************************************************************************
++//  DEVICE DEFINITIONS
++//**************************************************************************
++
++DEFINE_DEVICE_TYPE(A7800_JOYSTICK_PROLINE, a7800_joystick_proline_device, "a7800_joystick_proline", "Atari 7800 Proline joystick")
++
++
++static INPUT_PORTS_START( a7800_joystick_proline )
++	PORT_START("JOY")
++	PORT_BIT( 0x01, IP_ACTIVE_LOW, IPT_JOYSTICK_UP ) PORT_8WAY
++	PORT_BIT( 0x02, IP_ACTIVE_LOW, IPT_JOYSTICK_DOWN ) PORT_8WAY
++	PORT_BIT( 0x04, IP_ACTIVE_LOW, IPT_JOYSTICK_LEFT ) PORT_8WAY
++	PORT_BIT( 0x08, IP_ACTIVE_LOW, IPT_JOYSTICK_RIGHT ) PORT_8WAY
++	PORT_BIT( 0x10, IP_ACTIVE_HIGH, IPT_BUTTON2 ) //PROLINE A
++	PORT_BIT( 0x40, IP_ACTIVE_HIGH, IPT_BUTTON1 ) //PROLINE B
++	PORT_BIT( 0xA0, IP_ACTIVE_LOW, IPT_UNUSED )
++INPUT_PORTS_END
++
++
++//-------------------------------------------------
++//  input_ports - device-specific input ports
++//-------------------------------------------------
++
++ioport_constructor a7800_joystick_proline_device::device_input_ports() const
++{
++	return INPUT_PORTS_NAME( a7800_joystick_proline );
++}
++
++
++
++//**************************************************************************
++//  LIVE DEVICE
++//**************************************************************************
++
++//-------------------------------------------------
++//  a7800_joystick_proline_device - constructor
++//-------------------------------------------------
++
++a7800_joystick_proline_device::a7800_joystick_proline_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock) :
++	device_t(mconfig, A7800_JOYSTICK_PROLINE, tag, owner, clock),
++	device_a7800_control_port_interface(mconfig, *this),
++	m_joy(*this, "JOY")
++{
++}
++
++
++//-------------------------------------------------
++//  device_start - device-specific startup
++//-------------------------------------------------
++
++void a7800_joystick_proline_device::device_start()
++{
++}
++
++
++//-------------------------------------------------
++//  a7800_joy_r - joystick_proline read
++//-------------------------------------------------
++
++uint8_t a7800_joystick_proline_device::a7800_joy_r()
++{
++	return m_joy->read();
++}
+diff --git a/src/devices/bus/a7800_ctrl/joyproline.h b/src/devices/bus/a7800_ctrl/joyproline.h
+new file mode 100644
+index 00000000..9c202842
+--- /dev/null
++++ b/src/devices/bus/a7800_ctrl/joyproline.h
+@@ -0,0 +1,52 @@
++// license:BSD-3-Clause
++// copyright-holders:Curt Coder, Mike Saarna
++/**********************************************************************
++
++    Atari Prosystem joystick emulation
++
++**********************************************************************/
++
++#ifndef MAME_BUS_A7800_CTRL_JOYSTICK_PROLINE_H
++#define MAME_BUS_A7800_CTRL_JOYSTICK_PROLINE_H
++
++#pragma once
++
++#include "ctrl.h"
++
++
++
++//**************************************************************************
++//  TYPE DEFINITIONS
++//**************************************************************************
++
++// ======================> a7800_joystick_proline_device
++
++class a7800_joystick_proline_device : public device_t,
++							public device_a7800_control_port_interface
++{
++public:
++	// construction/destruction
++	a7800_joystick_proline_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock);
++
++	// optional information overrides
++	virtual ioport_constructor device_input_ports() const override;
++
++protected:
++	// device-level overrides
++	virtual void device_start() override;
++
++	// device_a7800_control_port_interface overrides
++	virtual uint8_t a7800_joy_r() override;
++
++	virtual bool has_pro_buttons() override { return true; }
++
++private:
++	required_ioport m_joy;
++};
++
++
++// device type definition
++DECLARE_DEVICE_TYPE(A7800_JOYSTICK_PROLINE, a7800_joystick_proline_device)
++
++
++#endif // MAME_BUS_A7800_CTRL_JOYSTICK_PROLINE_H
+diff --git a/src/devices/bus/a7800_ctrl/joystick.cpp b/src/devices/bus/a7800_ctrl/joystick.cpp
+new file mode 100644
+index 00000000..84107ae6
+--- /dev/null
++++ b/src/devices/bus/a7800_ctrl/joystick.cpp
+@@ -0,0 +1,76 @@
++// license:BSD-3-Clause
++// copyright-holders:Curt Coder
++/**********************************************************************
++
++    Atari Video Computer System digital joystick emulation
++
++**********************************************************************/
++
++#include "emu.h"
++#include "joystick.h"
++
++
++
++//**************************************************************************
++//  DEVICE DEFINITIONS
++//**************************************************************************
++
++DEFINE_DEVICE_TYPE(A7800_JOYSTICK, a7800_joystick_device, "a7800_joystick", "Atari / CBM Digital joystick")
++
++
++static INPUT_PORTS_START( a7800_joystick )
++	PORT_START("JOY")
++	PORT_BIT( 0x01, IP_ACTIVE_LOW,  IPT_JOYSTICK_UP ) PORT_8WAY
++	PORT_BIT( 0x02, IP_ACTIVE_LOW,  IPT_JOYSTICK_DOWN ) PORT_8WAY
++	PORT_BIT( 0x04, IP_ACTIVE_LOW,  IPT_JOYSTICK_LEFT ) PORT_8WAY
++	PORT_BIT( 0x08, IP_ACTIVE_LOW,  IPT_JOYSTICK_RIGHT ) PORT_8WAY
++	PORT_BIT( 0x20, IP_ACTIVE_LOW,  IPT_BUTTON1 )
++	PORT_BIT( 0x50, IP_ACTIVE_HIGH, IPT_UNUSED )
++	PORT_BIT( 0x80, IP_ACTIVE_LOW,  IPT_UNUSED )
++INPUT_PORTS_END
++
++
++//-------------------------------------------------
++//  input_ports - device-specific input ports
++//-------------------------------------------------
++
++ioport_constructor a7800_joystick_device::device_input_ports() const
++{
++	return INPUT_PORTS_NAME( a7800_joystick );
++}
++
++
++
++//**************************************************************************
++//  LIVE DEVICE
++//**************************************************************************
++
++//-------------------------------------------------
++//  a7800_joystick_device - constructor
++//-------------------------------------------------
++
++a7800_joystick_device::a7800_joystick_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock) :
++	device_t(mconfig, A7800_JOYSTICK, tag, owner, clock),
++	device_a7800_control_port_interface(mconfig, *this),
++	m_joy(*this, "JOY")
++{
++}
++
++
++//-------------------------------------------------
++//  device_start - device-specific startup
++//-------------------------------------------------
++
++void a7800_joystick_device::device_start()
++{
++}
++
++
++//-------------------------------------------------
++//  a7800_joy_r - joystick read
++//-------------------------------------------------
++
++uint8_t a7800_joystick_device::a7800_joy_r()
++{
++	return m_joy->read();
++}
+diff --git a/src/devices/bus/a7800_ctrl/joystick.h b/src/devices/bus/a7800_ctrl/joystick.h
+new file mode 100644
+index 00000000..d4445540
+--- /dev/null
++++ b/src/devices/bus/a7800_ctrl/joystick.h
+@@ -0,0 +1,50 @@
++// license:BSD-3-Clause
++// copyright-holders:Curt Coder
++/**********************************************************************
++
++    Atari Video Computer System digital joystick emulation
++
++**********************************************************************/
++
++#ifndef MAME_BUS_A7800_CTRL_JOYSTICK_H
++#define MAME_BUS_A7800_CTRL_JOYSTICK_H
++
++#pragma once
++
++#include "ctrl.h"
++
++
++
++//**************************************************************************
++//  TYPE DEFINITIONS
++//**************************************************************************
++
++// ======================> a7800_joystick_device
++
++class a7800_joystick_device : public device_t,
++							public device_a7800_control_port_interface
++{
++public:
++	// construction/destruction
++	a7800_joystick_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock);
++
++	// optional information overrides
++	virtual ioport_constructor device_input_ports() const override;
++
++protected:
++	// device-level overrides
++	virtual void device_start() override;
++
++	// device_a7800_control_port_interface overrides
++	virtual uint8_t a7800_joy_r() override;
++
++private:
++	required_ioport m_joy;
++};
++
++
++// device type definition
++DECLARE_DEVICE_TYPE(A7800_JOYSTICK, a7800_joystick_device)
++
++
++#endif // MAME_BUS_A7800_CTRL_JOYSTICK_H
+diff --git a/src/devices/bus/a7800_ctrl/keypad.cpp b/src/devices/bus/a7800_ctrl/keypad.cpp
+new file mode 100644
+index 00000000..6b92ad50
+--- /dev/null
++++ b/src/devices/bus/a7800_ctrl/keypad.cpp
+@@ -0,0 +1,147 @@
++// license:BSD-3-Clause
++// copyright-holders:Curt Coder
++/**********************************************************************
++
++    Atari Video Computer System keypad emulation
++
++**********************************************************************/
++
++#include "emu.h"
++#include "keypad.h"
++
++
++
++//**************************************************************************
++//  DEVICE DEFINITIONS
++//**************************************************************************
++
++DEFINE_DEVICE_TYPE(A7800_KEYPAD, a7800_keypad_device, "a7800_keypad", "Atari / CBM Keypad")
++
++
++static INPUT_PORTS_START( a7800_keypad )
++	PORT_START("KEYPAD")
++	PORT_BIT( 0x0001, IP_ACTIVE_HIGH, IPT_KEYPAD ) PORT_NAME("keypad 1") PORT_CODE(KEYCODE_7_PAD)
++	PORT_BIT( 0x0002, IP_ACTIVE_HIGH, IPT_KEYPAD ) PORT_NAME("keypad 2") PORT_CODE(KEYCODE_8_PAD)
++	PORT_BIT( 0x0004, IP_ACTIVE_LOW,  IPT_KEYPAD ) PORT_NAME("keypad 3") PORT_CODE(KEYCODE_9_PAD)
++	PORT_BIT( 0x0008, IP_ACTIVE_HIGH, IPT_KEYPAD ) PORT_NAME("keypad 4") PORT_CODE(KEYCODE_4_PAD)
++	PORT_BIT( 0x0010, IP_ACTIVE_HIGH, IPT_KEYPAD ) PORT_NAME("keypad 5") PORT_CODE(KEYCODE_5_PAD)
++	PORT_BIT( 0x0020, IP_ACTIVE_LOW,  IPT_KEYPAD ) PORT_NAME("keypad 6") PORT_CODE(KEYCODE_6_PAD)
++	PORT_BIT( 0x0040, IP_ACTIVE_HIGH, IPT_KEYPAD ) PORT_NAME("keypad 7") PORT_CODE(KEYCODE_1_PAD)
++	PORT_BIT( 0x0080, IP_ACTIVE_HIGH, IPT_KEYPAD ) PORT_NAME("keypad 8") PORT_CODE(KEYCODE_2_PAD)
++	PORT_BIT( 0x0100, IP_ACTIVE_LOW,  IPT_KEYPAD ) PORT_NAME("keypad 9") PORT_CODE(KEYCODE_3_PAD)
++	PORT_BIT( 0x0200, IP_ACTIVE_HIGH, IPT_KEYPAD ) PORT_NAME("keypad *") PORT_CODE(KEYCODE_0_PAD)
++	PORT_BIT( 0x0400, IP_ACTIVE_HIGH, IPT_KEYPAD ) PORT_NAME("keypad 0") PORT_CODE(KEYCODE_DEL_PAD)
++	PORT_BIT( 0x0800, IP_ACTIVE_LOW,  IPT_KEYPAD ) PORT_NAME("keypad #") PORT_CODE(KEYCODE_ENTER_PAD)
++INPUT_PORTS_END
++
++
++//-------------------------------------------------
++//  input_ports - device-specific input ports
++//-------------------------------------------------
++
++ioport_constructor a7800_keypad_device::device_input_ports() const
++{
++	return INPUT_PORTS_NAME( a7800_keypad );
++}
++
++
++
++//**************************************************************************
++//  LIVE DEVICE
++//**************************************************************************
++
++//-------------------------------------------------
++//  a7800_keypad_device - constructor
++//-------------------------------------------------
++
++a7800_keypad_device::a7800_keypad_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock) :
++	device_t(mconfig, A7800_KEYPAD, tag, owner, clock),
++	device_a7800_control_port_interface(mconfig, *this),
++	m_keypad(*this, "KEYPAD"),
++	m_column(0)
++{
++}
++
++
++//-------------------------------------------------
++//  device_start - device-specific startup
++//-------------------------------------------------
++
++void a7800_keypad_device::device_start()
++{
++	m_column = 0;
++	save_item(NAME(m_column));
++}
++
++
++//-------------------------------------------------
++//  a7800_joy_r - joystick read
++//-------------------------------------------------
++
++uint8_t a7800_keypad_device::a7800_joy_r()
++{
++	for ( int i = 0; i < 4; i++ )
++	{
++		if ( ! ( ( m_column >> i ) & 0x01 ) )
++		{
++			if ( ( m_keypad->read() >> 3*i ) & 0x04 )
++			{
++				return 0xff;
++			}
++			else
++			{
++				return 0;
++			}
++		}
++	}
++	return 0xff;
++}
++
++//-------------------------------------------------
++//  a7800_joy_w - joystick write
++//-------------------------------------------------
++
++void a7800_keypad_device::a7800_joy_w( uint8_t data )
++{
++	// TODO: a real keypad controller takes ~400us to respond to a a row change.
++	// the column setting should really only be updated after the delay.
++	m_column = data & 0x0F;
++}
++
++uint8_t a7800_keypad_device::a7800_pot_x_r()
++{
++	for ( int i = 0; i < 4; i++ )
++	{
++		if ( ! ( ( m_column >> i ) & 0x01 ) )
++		{
++			if ( ( m_keypad->read() >> 3*i ) & 0x01 )
++			{
++				return 0;
++			}
++			else
++			{
++				return 0xff;
++			}
++		}
++	}
++	return 0;
++}
++
++uint8_t a7800_keypad_device::a7800_pot_y_r()
++{
++	for ( int i = 0; i < 4; i++ )
++	{
++		if ( ! ( ( m_column >> i ) & 0x01 ) )
++		{
++			if ( ( m_keypad->read() >> 3*i ) & 0x02 )
++			{
++				return 0;
++			}
++			else
++			{
++				return 0xff;
++			}
++		}
++	}
++	return 0;
++}
+diff --git a/src/devices/bus/a7800_ctrl/keypad.h b/src/devices/bus/a7800_ctrl/keypad.h
+new file mode 100644
+index 00000000..ad36cb0f
+--- /dev/null
++++ b/src/devices/bus/a7800_ctrl/keypad.h
+@@ -0,0 +1,57 @@
++// license:BSD-3-Clause
++// copyright-holders:Curt Coder
++/**********************************************************************
++
++    Atari Video Computer System Keypad emulation
++
++**********************************************************************/
++
++#ifndef MAME_BUS_A7800_CTRL_KEYPAD_H
++#define MAME_BUS_A7800_CTRL_KEYPAD_H
++
++#pragma once
++
++#include "ctrl.h"
++
++
++
++//**************************************************************************
++//  TYPE DEFINITIONS
++//**************************************************************************
++
++// ======================> a7800_keypad_device
++
++class a7800_keypad_device : public device_t,
++							public device_a7800_control_port_interface
++{
++public:
++	// construction/destruction
++	a7800_keypad_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock);
++
++	// optional information overrides
++	virtual ioport_constructor device_input_ports() const override;
++
++protected:
++	// device-level overrides
++	virtual void device_start() override;
++
++	// device_a7800_control_port_interface overrides
++	virtual uint8_t a7800_joy_r() override;
++	virtual void a7800_joy_w( uint8_t data ) override;
++	virtual uint8_t a7800_pot_x_r() override;
++	virtual uint8_t a7800_pot_y_r() override;
++
++	virtual bool has_pot_x() override { return true; }
++	virtual bool has_pot_y() override { return true; }
++
++private:
++	required_ioport m_keypad;
++
++	uint8_t   m_column;
++};
++
++
++// device type definition
++DECLARE_DEVICE_TYPE(A7800_KEYPAD, a7800_keypad_device)
++
++#endif // MAME_BUS_A7800_CTRL_KEYPAD_H
+diff --git a/src/devices/bus/a7800_ctrl/lightgun.cpp b/src/devices/bus/a7800_ctrl/lightgun.cpp
+new file mode 100644
+index 00000000..fde5ae68
+--- /dev/null
++++ b/src/devices/bus/a7800_ctrl/lightgun.cpp
+@@ -0,0 +1,100 @@
++// license:BSD-3-Clause
++// copyright-holders:Curt Coder
++/**********************************************************************
++
++    Atari lightgun emulation
++
++**********************************************************************/
++
++#include "emu.h"
++#include "lightgun.h"
++
++
++
++//**************************************************************************
++//  DEVICE DEFINITIONS
++//**************************************************************************
++
++DEFINE_DEVICE_TYPE(A7800_LIGHTGUN, a7800_lightgun_device, "a7800_lightgun", "Atari Light Gun")
++
++
++static INPUT_PORTS_START( a7800_lightgun )
++	PORT_START("JOY")
++	PORT_BIT( 0x01, IP_ACTIVE_HIGH, IPT_BUTTON1 ) 
++	PORT_BIT( 0xAE, IP_ACTIVE_LOW,  IPT_UNUSED )
++	PORT_BIT( 0x50, IP_ACTIVE_HIGH, IPT_UNUSED )
++
++	PORT_START("LIGHTX")
++	PORT_BIT( 0xff, 0x00, IPT_LIGHTGUN_X) PORT_CROSSHAIR(X, 1.0, 0.0, 0) PORT_SENSITIVITY(45) PORT_KEYDELTA(15)
++
++	PORT_START("LIGHTY")
++	PORT_BIT( 0xff, 0x00, IPT_LIGHTGUN_Y) PORT_CROSSHAIR(Y, 1.0, 0.0, 0) PORT_SENSITIVITY(45) PORT_KEYDELTA(15)
++INPUT_PORTS_END
++
++
++//-------------------------------------------------
++//  input_ports - device-specific input ports
++//-------------------------------------------------
++
++ioport_constructor a7800_lightgun_device::device_input_ports() const
++{
++	return INPUT_PORTS_NAME( a7800_lightgun );
++}
++
++
++
++//**************************************************************************
++//  LIVE DEVICE
++//**************************************************************************
++
++//-------------------------------------------------
++//  a7800_lightgun_device - constructor
++//-------------------------------------------------
++
++a7800_lightgun_device::a7800_lightgun_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock) :
++	device_t(mconfig, A7800_LIGHTGUN, tag, owner, clock),
++	device_a7800_control_port_interface(mconfig, *this),
++	m_joy(*this, "JOY"),
++	m_lightx(*this, "LIGHTX"),
++	m_lighty(*this, "LIGHTY")
++{
++}
++
++
++//-------------------------------------------------
++//  device_start - device-specific startup
++//-------------------------------------------------
++
++void a7800_lightgun_device::device_start()
++{
++}
++
++
++//-------------------------------------------------
++//  a7800_joy_r - lightgun read
++//-------------------------------------------------
++
++uint8_t a7800_lightgun_device::a7800_joy_r()
++{
++	return m_joy->read();
++}
++
++//-------------------------------------------------
++//  a7800_lightgun_x_r - lightgun X read
++//-------------------------------------------------
++
++uint8_t a7800_lightgun_device::a7800_light_x_r()
++{
++        return m_lightx->read();
++}
++
++
++//-------------------------------------------------
++//  a7800_lightgun_y_r - lightgun Y read
++//-------------------------------------------------
++
++uint8_t a7800_lightgun_device::a7800_light_y_r()
++{
++        return m_lighty->read();
++}
++
+diff --git a/src/devices/bus/a7800_ctrl/lightgun.h b/src/devices/bus/a7800_ctrl/lightgun.h
+new file mode 100644
+index 00000000..c4adced0
+--- /dev/null
++++ b/src/devices/bus/a7800_ctrl/lightgun.h
+@@ -0,0 +1,54 @@
++// license:BSD-3-Clause
++// copyright-holders:Curt Coder
++/**********************************************************************
++
++    Atari lightgun emulation
++
++**********************************************************************/
++
++#ifndef MAME_BUS_A7800_CTRL_LIGHTGUN_H
++#define MAME_BUS_A7800_CTRL_LIGHTGUN_H
++
++#pragma once
++
++#include "ctrl.h"
++
++
++
++//**************************************************************************
++//  TYPE DEFINITIONS
++//**************************************************************************
++
++// ======================> a7800_lightgun_device
++
++class a7800_lightgun_device : public device_t,
++							public device_a7800_control_port_interface
++{
++public:
++	// construction/destruction
++	a7800_lightgun_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock);
++
++	// optional information overrides
++	virtual ioport_constructor device_input_ports() const override;
++
++protected:
++	// device-level overrides
++	virtual void device_start() override;
++
++	// device_a7800_control_port_interface overrides
++	virtual uint8_t a7800_joy_r() override;
++	virtual uint8_t a7800_light_x_r() override;
++	virtual uint8_t a7800_light_y_r() override;
++	virtual bool is_lightgun() override { return true; }
++
++private:
++	required_ioport m_joy;
++	required_ioport m_lightx;
++	required_ioport m_lighty;
++};
++
++
++// device type definition
++DECLARE_DEVICE_TYPE(A7800_LIGHTGUN, a7800_lightgun_device)
++
++#endif // MAME_BUS_A7800_CTRL_LIGHTGUN_H
+diff --git a/src/devices/bus/a7800_ctrl/paddles.cpp b/src/devices/bus/a7800_ctrl/paddles.cpp
+new file mode 100644
+index 00000000..f82c4517
+--- /dev/null
++++ b/src/devices/bus/a7800_ctrl/paddles.cpp
+@@ -0,0 +1,100 @@
++// license:BSD-3-Clause
++// copyright-holders:Curt Coder
++/**********************************************************************
++
++    Atari analog paddles emulation
++
++**********************************************************************/
++
++#include "emu.h"
++#include "paddles.h"
++
++
++
++//**************************************************************************
++//  DEVICE DEFINITIONS
++//**************************************************************************
++
++DEFINE_DEVICE_TYPE(A7800_PADDLES, a7800_paddles_device, "a7800_paddles", "Atari paddles")
++
++
++static INPUT_PORTS_START( a7800_paddles )
++	PORT_START("JOY")
++	PORT_BIT( 0x08, IP_ACTIVE_LOW, IPT_BUTTON1 ) PORT_PLAYER(1)
++	PORT_BIT( 0x04, IP_ACTIVE_LOW, IPT_BUTTON1 ) PORT_PLAYER(2)
++	PORT_BIT( 0xf3, IP_ACTIVE_LOW, IPT_UNUSED )
++
++	PORT_START("POTX")
++	PORT_BIT( 0xff, 0x80, IPT_PADDLE) PORT_PLAYER(1) PORT_SENSITIVITY(30) PORT_KEYDELTA(20) PORT_MINMAX(0, 255)
++
++	PORT_START("POTY")
++	PORT_BIT( 0xff, 0x80, IPT_PADDLE) PORT_PLAYER(2) PORT_SENSITIVITY(30) PORT_KEYDELTA(20) PORT_MINMAX(0, 255)
++INPUT_PORTS_END
++
++
++//-------------------------------------------------
++//  input_ports - device-specific input ports
++//-------------------------------------------------
++
++ioport_constructor a7800_paddles_device::device_input_ports() const
++{
++	return INPUT_PORTS_NAME( a7800_paddles );
++}
++
++
++
++//**************************************************************************
++//  LIVE DEVICE
++//**************************************************************************
++
++//-------------------------------------------------
++//  a7800_paddles_device - constructor
++//-------------------------------------------------
++
++a7800_paddles_device::a7800_paddles_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock) :
++	device_t(mconfig, A7800_PADDLES, tag, owner, clock),
++	device_a7800_control_port_interface(mconfig, *this),
++	m_joy(*this, "JOY"),
++	m_potx(*this, "POTX"),
++	m_poty(*this, "POTY")
++{
++}
++
++
++//-------------------------------------------------
++//  device_start - device-specific startup
++//-------------------------------------------------
++
++void a7800_paddles_device::device_start()
++{
++}
++
++
++//-------------------------------------------------
++//  a7800_joy_r - joystick read
++//-------------------------------------------------
++
++uint8_t a7800_paddles_device::a7800_joy_r()
++{
++	return m_joy->read();
++}
++
++
++//-------------------------------------------------
++//  a7800_pot_x_r - potentiometer X read
++//-------------------------------------------------
++
++uint8_t a7800_paddles_device::a7800_pot_x_r()
++{
++	return m_potx->read();
++}
++
++
++//-------------------------------------------------
++//  a7800_pot_y_r - potentiometer Y read
++//-------------------------------------------------
++
++uint8_t a7800_paddles_device::a7800_pot_y_r()
++{
++	return m_poty->read();
++}
+diff --git a/src/devices/bus/a7800_ctrl/paddles.h b/src/devices/bus/a7800_ctrl/paddles.h
+new file mode 100644
+index 00000000..f1ced874
+--- /dev/null
++++ b/src/devices/bus/a7800_ctrl/paddles.h
+@@ -0,0 +1,58 @@
++// license:BSD-3-Clause
++// copyright-holders:Curt Coder
++/**********************************************************************
++
++    Atari analog paddles emulation
++
++**********************************************************************/
++
++#ifndef MAME_BUS_A7800_CTRL_PADDLES_H
++#define MAME_BUS_A7800_CTRL_PADDLES_H
++
++#pragma once
++
++#include "ctrl.h"
++
++
++
++//**************************************************************************
++//  TYPE DEFINITIONS
++//**************************************************************************
++
++// ======================> a7800_paddles_device
++
++class a7800_paddles_device : public device_t,
++							public device_a7800_control_port_interface
++{
++public:
++	// construction/destruction
++	a7800_paddles_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock);
++
++	// optional information overrides
++	virtual ioport_constructor device_input_ports() const override;
++
++
++protected:
++	// device-level overrides
++	virtual void device_start() override;
++
++	// device_a7800_control_port_interface overrides
++	virtual uint8_t a7800_joy_r() override;
++	virtual uint8_t a7800_pot_x_r() override;
++	virtual uint8_t a7800_pot_y_r() override;
++
++	virtual bool has_pot_x() override { return true; }
++	virtual bool has_pot_y() override { return true; }
++	virtual bool is_paddle() override { return true; }
++
++private:
++	required_ioport m_joy;
++	required_ioport m_potx;
++	required_ioport m_poty;
++};
++
++
++// device type definition
++DECLARE_DEVICE_TYPE(A7800_PADDLES, a7800_paddles_device)
++
++#endif // MAME_BUS_A7800_CTRL_PADDLES_H
+diff --git a/src/devices/bus/a7800_ctrl/stmouse.cpp b/src/devices/bus/a7800_ctrl/stmouse.cpp
+new file mode 100644
+index 00000000..72c1ca0e
+--- /dev/null
++++ b/src/devices/bus/a7800_ctrl/stmouse.cpp
+@@ -0,0 +1,90 @@
++// license:BSD-3-Clause
++// copyright-holders:Curt Coder, Mike Saarna
++/**********************************************************************
++
++    Atari ST mouse controller emulation
++
++**********************************************************************/
++
++#include "emu.h"
++#include "stmouse.h"
++
++
++
++//**************************************************************************
++//  DEVICE DEFINITIONS
++//**************************************************************************
++
++DEFINE_DEVICE_TYPE(A7800_STMOUSE, a7800_stmouse_device, "a7800_stmouse", "Atari ST mouse")
++
++
++static INPUT_PORTS_START( a7800_stmouse )
++	PORT_START("JOY")
++	PORT_BIT( 0x40, IP_ACTIVE_LOW, IPT_BUTTON1 )
++	PORT_BIT( 0x20, IP_ACTIVE_LOW, IPT_BUTTON2 )
++	PORT_BIT( 0x9F, IP_ACTIVE_HIGH, IPT_UNUSED  )
++
++	PORT_START("MOUSEX")
++	PORT_BIT( 0xff, 0x00, IPT_TRACKBALL_X ) PORT_SENSITIVITY(40) PORT_KEYDELTA(5)
++
++	PORT_START("MOUSEY")
++	PORT_BIT( 0xff, 0x00, IPT_TRACKBALL_Y ) PORT_SENSITIVITY(40) PORT_KEYDELTA(5)
++INPUT_PORTS_END
++
++
++//-------------------------------------------------
++//  input_ports - device-specific input ports
++//-------------------------------------------------
++
++ioport_constructor a7800_stmouse_device::device_input_ports() const
++{
++	return INPUT_PORTS_NAME( a7800_stmouse );
++}
++
++
++
++//**************************************************************************
++//  LIVE DEVICE
++//**************************************************************************
++
++//-------------------------------------------------
++//  a7800_stmouse_device - constructor
++//-------------------------------------------------
++
++a7800_stmouse_device::a7800_stmouse_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock) :
++	device_t(mconfig, A7800_STMOUSE, tag, owner, clock),
++	device_a7800_control_port_interface(mconfig, *this),
++	m_joy(*this, "JOY"),
++	m_stmousex(*this, "MOUSEX"),
++	m_stmousey(*this, "MOUSEY")
++{
++}
++
++
++//-------------------------------------------------
++//  device_start - device-specific startup
++//-------------------------------------------------
++
++void a7800_stmouse_device::device_start()
++{
++}
++
++
++//-------------------------------------------------
++//  a7800_joy_r - joystick read
++//-------------------------------------------------
++
++uint8_t a7800_stmouse_device::a7800_joy_r()
++{
++	// The ST mouse uses 2 bits of quadrature encoding per axis.
++	// The X bits use pins 1 and 2, so encoding uses 0x01 and 0x02.
++	// The Y bits use pins 3 and 4, so encoding uses 0x04 and 0x08.
++
++	static const uint8_t axis_lookup_x[4] = { 0x00, 0x02, 0x03, 0x01 };
++	static const uint8_t axis_lookup_y[4] = { 0x00, 0x08, 0x0C, 0x04 };
++
++	return m_joy->read() | axis_lookup_x[ m_stmousex->read() & 0x3 ] |
++		axis_lookup_y[ ( m_stmousey->read() & 0x3 )]  ;
++
++}
++
+diff --git a/src/devices/bus/a7800_ctrl/stmouse.h b/src/devices/bus/a7800_ctrl/stmouse.h
+new file mode 100644
+index 00000000..cbf99153
+--- /dev/null
++++ b/src/devices/bus/a7800_ctrl/stmouse.h
+@@ -0,0 +1,51 @@
++// license:BSD-3-Clause
++// copyright-holders:Curt Coder
++/**********************************************************************
++
++    Atari ST mouse controller emulation
++
++**********************************************************************/
++
++#ifndef MAME_BUS_A7800_CTRL_STMOUSE_H
++#define MAME_BUS_A7800_CTRL_STMOUSE_H
++
++#pragma once
++
++#include "ctrl.h"
++
++
++
++//**************************************************************************
++//  TYPE DEFINITIONS
++//**************************************************************************
++
++// ======================> a7800_stmouse_device
++
++class a7800_stmouse_device : public device_t,
++							public device_a7800_control_port_interface
++{
++public:
++	// construction/destruction
++	a7800_stmouse_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock);
++
++	// optional information overrides
++	virtual ioport_constructor device_input_ports() const override;
++
++protected:
++	// device-level overrides
++	virtual void device_start() override;
++
++	// device_a7800_control_port_interface overrides
++	virtual uint8_t a7800_joy_r() override;
++
++private:
++	required_ioport m_joy;
++	required_ioport m_stmousex;
++	required_ioport m_stmousey;
++};
++
++
++// device type definition
++DECLARE_DEVICE_TYPE(A7800_STMOUSE, a7800_stmouse_device)
++
++#endif // MAME_BUS_A7800_CTRL_STMOUSE_H
+diff --git a/src/devices/bus/a7800_ctrl/trackball.cpp b/src/devices/bus/a7800_ctrl/trackball.cpp
+new file mode 100644
+index 00000000..3c4b7079
+--- /dev/null
++++ b/src/devices/bus/a7800_ctrl/trackball.cpp
+@@ -0,0 +1,112 @@
++// license:BSD-3-Clause
++// copyright-holders:Curt Coder, Mike Saarna
++/**********************************************************************
++
++    Atari CX22 trackball controller
++
++**********************************************************************/
++
++#include "emu.h"
++#include "trackball.h"
++
++
++
++//**************************************************************************
++//  DEVICE DEFINITIONS
++//**************************************************************************
++
++DEFINE_DEVICE_TYPE(A7800_TRACKBALL, a7800_trackball_device, "a7800_trackball", "Atari CX22 Trackball")
++
++
++static INPUT_PORTS_START( a7800_trackball )
++	PORT_START("JOY")
++	PORT_BIT( 0x20, IP_ACTIVE_LOW, IPT_BUTTON1 )                     // Pin 6
++	PORT_BIT( 0x5F, IP_ACTIVE_HIGH, IPT_UNUSED  )
++	PORT_BIT( 0x80, IP_ACTIVE_LOW, IPT_UNUSED )
++
++	PORT_START("TRACKBALLX")
++	PORT_BIT( 0xff, 0x00, IPT_TRACKBALL_X ) PORT_SENSITIVITY(40) PORT_KEYDELTA(5)
++
++	PORT_START("TRACKBALLY")
++	PORT_BIT( 0xff, 0x00, IPT_TRACKBALL_Y ) PORT_SENSITIVITY(40) PORT_KEYDELTA(5)
++INPUT_PORTS_END
++
++
++//-------------------------------------------------
++//  input_ports - device-specific input ports
++//-------------------------------------------------
++
++ioport_constructor a7800_trackball_device::device_input_ports() const
++{
++	return INPUT_PORTS_NAME( a7800_trackball );
++}
++
++
++
++//**************************************************************************
++//  LIVE DEVICE
++//**************************************************************************
++
++//-------------------------------------------------
++//  a7800_trackball_device - constructor
++//-------------------------------------------------
++
++a7800_trackball_device::a7800_trackball_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock) :
++	device_t(mconfig, A7800_TRACKBALL, tag, owner, clock),
++	device_a7800_control_port_interface(mconfig, *this),
++	m_joy(*this, "JOY"),
++	m_trackballx(*this, "TRACKBALLX"),
++	m_trackbally(*this, "TRACKBALLY")
++{
++}
++
++
++//-------------------------------------------------
++//  device_start - device-specific startup
++//-------------------------------------------------
++
++void a7800_trackball_device::device_start()
++{
++}
++
++
++//-------------------------------------------------
++//  a7800_joy_r - joystick read
++//-------------------------------------------------
++
++uint8_t a7800_trackball_device::a7800_joy_r()
++{
++
++	// The CX22 trakball uses 2 bits of traditional trackball encoding per axis.
++	//     b0 = the current trackball spin direction for the axis.
++	//     b1 = alternates when motion occurs on the axis
++	// The X bits use controller pins 1 and 2.
++	// The Y bits use controller pins 3 and 4.
++
++	static uint8_t last_x = 0;
++	static uint8_t last_y = 0;
++
++	static uint8_t last_xcode = 0;
++	static uint8_t last_ycode = 0;
++
++	uint8_t this_x = m_trackballx->read();
++	uint8_t this_y = m_trackbally->read();
++
++	if (this_x>last_x)
++		last_xcode=(last_xcode^2) | 0x01;
++	if (this_x<last_x)
++		last_xcode=(last_xcode^2) & 0xfe;
++
++	if (this_y>last_y)
++		last_ycode=(last_ycode^2) | 0x01;
++	if (this_y<last_y)
++		last_ycode=(last_ycode^2) & 0xfe;
++
++	last_x=this_x;
++	last_y=this_y;
++
++	return (m_joy->read() | last_xcode | last_ycode<<2);
++}
++
++
++
+diff --git a/src/devices/bus/a7800_ctrl/trackball.h b/src/devices/bus/a7800_ctrl/trackball.h
+new file mode 100644
+index 00000000..859e803b
+--- /dev/null
++++ b/src/devices/bus/a7800_ctrl/trackball.h
+@@ -0,0 +1,51 @@
++// license:BSD-3-Clause
++// copyright-holders:Curt Coder
++/**********************************************************************
++
++    Atari CX22 trackball controller
++
++**********************************************************************/
++
++#ifndef MAME_BUS_A7800_CTRL_TRACKBALL_H
++#define MAME_BUS_A7800_CTRL_TRACKBALL_H
++
++#pragma once
++
++#include "ctrl.h"
++
++
++
++//**************************************************************************
++//  TYPE DEFINITIONS
++//**************************************************************************
++
++// ======================> a7800_trackball_device
++
++class a7800_trackball_device : public device_t,
++							public device_a7800_control_port_interface
++{
++public:
++	// construction/destruction
++	a7800_trackball_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock);
++
++	// optional information overrides
++	virtual ioport_constructor device_input_ports() const override;
++
++protected:
++	// device-level overrides
++	virtual void device_start() override;
++
++	// device_a7800_control_port_interface overrides
++	virtual uint8_t a7800_joy_r() override;
++
++private:
++	required_ioport m_joy;
++	required_ioport m_trackballx;
++	required_ioport m_trackbally;
++};
++
++
++// device type definition
++DECLARE_DEVICE_TYPE(A7800_TRACKBALL, a7800_trackball_device)
++
++#endif // MAME_BUS_A7800_CTRL_TRACKBALL_H
+diff --git a/src/devices/bus/a7800_ctrl/wheel.cpp b/src/devices/bus/a7800_ctrl/wheel.cpp
+new file mode 100644
+index 00000000..37ca8ce0
+--- /dev/null
++++ b/src/devices/bus/a7800_ctrl/wheel.cpp
+@@ -0,0 +1,78 @@
++// license:BSD-3-Clause
++// copyright-holders:Curt Coder
++/**********************************************************************
++
++    Atari Video Computer System Driving Wheel emulation
++
++**********************************************************************/
++
++#include "emu.h"
++#include "wheel.h"
++
++
++
++//**************************************************************************
++//  DEVICE DEFINITIONS
++//**************************************************************************
++
++DEFINE_DEVICE_TYPE(A7800_WHEEL, a7800_wheel_device, "a7800_wheel", "Atari Driving Wheel")
++
++
++static INPUT_PORTS_START( a7800_wheel )
++	PORT_START("JOY")
++	PORT_BIT( 0x20, IP_ACTIVE_LOW,  IPT_BUTTON1 )                     // Pin 6
++	PORT_BIT( 0x50, IP_ACTIVE_HIGH, IPT_UNUSED  )
++	PORT_BIT( 0x8C, IP_ACTIVE_LOW,  IPT_UNUSED  )
++
++	PORT_START("WHEEL")
++	PORT_BIT( 0xff, 0x00, IPT_TRACKBALL_X ) PORT_SENSITIVITY(40) PORT_KEYDELTA(5)
++INPUT_PORTS_END
++
++
++//-------------------------------------------------
++//  input_ports - device-specific input ports
++//-------------------------------------------------
++
++ioport_constructor a7800_wheel_device::device_input_ports() const
++{
++	return INPUT_PORTS_NAME( a7800_wheel );
++}
++
++
++
++//**************************************************************************
++//  LIVE DEVICE
++//**************************************************************************
++
++//-------------------------------------------------
++//  a7800_wheel_device - constructor
++//-------------------------------------------------
++
++a7800_wheel_device::a7800_wheel_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock) :
++	device_t(mconfig, A7800_WHEEL, tag, owner, clock),
++	device_a7800_control_port_interface(mconfig, *this),
++	m_joy(*this, "JOY"),
++	m_wheel(*this, "WHEEL")
++{
++}
++
++
++//-------------------------------------------------
++//  device_start - device-specific startup
++//-------------------------------------------------
++
++void a7800_wheel_device::device_start()
++{
++}
++
++
++//-------------------------------------------------
++//  a7800_joy_r - joystick read
++//-------------------------------------------------
++
++uint8_t a7800_wheel_device::a7800_joy_r()
++{
++	static const uint8_t driving_lookup[4] = { 0x00, 0x02, 0x03, 0x01 };
++
++	return m_joy->read() | driving_lookup[ ( m_wheel->read() & 0x18 ) >> 3 ];
++}
+diff --git a/src/devices/bus/a7800_ctrl/wheel.h b/src/devices/bus/a7800_ctrl/wheel.h
+new file mode 100644
+index 00000000..102bbcf1
+--- /dev/null
++++ b/src/devices/bus/a7800_ctrl/wheel.h
+@@ -0,0 +1,50 @@
++// license:BSD-3-Clause
++// copyright-holders:Curt Coder
++/**********************************************************************
++
++    Atari Video Computer System Driving Wheel emulation
++
++**********************************************************************/
++
++#ifndef MAME_BUS_A7800_CTRL_WHEEL_H
++#define MAME_BUS_A7800_CTRL_WHEEL_H
++
++#pragma once
++
++#include "ctrl.h"
++
++
++
++//**************************************************************************
++//  TYPE DEFINITIONS
++//**************************************************************************
++
++// ======================> a7800_wheel_device
++
++class a7800_wheel_device : public device_t,
++							public device_a7800_control_port_interface
++{
++public:
++	// construction/destruction
++	a7800_wheel_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock);
++
++	// optional information overrides
++	virtual ioport_constructor device_input_ports() const override;
++
++protected:
++	// device-level overrides
++	virtual void device_start() override;
++
++	// device_a7800_control_port_interface overrides
++	virtual uint8_t a7800_joy_r() override;
++
++private:
++	required_ioport m_joy;
++	required_ioport m_wheel;
++};
++
++
++// device type definition
++DECLARE_DEVICE_TYPE(A7800_WHEEL, a7800_wheel_device)
++
++#endif // MAME_BUS_A7800_CTRL_WHEEL_H
+-- 
+2.43.0
+

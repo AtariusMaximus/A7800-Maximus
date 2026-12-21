@@ -1,29 +1,97 @@
-# Checks that the pinned A7800 source still builds with today's tools once the patches in patches/ are applied.
-# The Linux program is under the run's Artifacts.
+# Builds A7800 (current MAME plus A7800's changes in mame/patches, 7800 driver only) for Windows, Linux,
+# Apple Silicon Mac and Intel Mac. Each build is under the run's Artifacts. Pushing a tag such as v6.0
+# also makes a GitHub release with all four zips attached.
 name: Build
 
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: write
 
+env:
+  SDL2_VERSION: 2.30.11
+
 jobs:
   linux:
-    # Ubuntu 22.04 for an older glibc, so the build runs on more distros; g++-9 because the source predates newer compilers.
+    # Ubuntu 22.04 for an older glibc, so the program runs on more distros.
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - name: Install build tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq g++-9 python3 libsdl2-dev libsdl2-ttf-dev libfontconfig1-dev libxinerama-dev libxi-dev libasound2-dev libpulse-dev
+          sudo apt-get install -y -qq python3 libsdl2-dev libsdl2-ttf-dev libfontconfig1-dev libxinerama-dev libxi-dev libasound2-dev libpulse-dev zip
       - name: Build
-        run: scripts/build-linux.sh "${GITHUB_REF_NAME//\//-}"
+        run: scripts/build.sh "${GITHUB_REF_NAME//\//-}"
       - uses: actions/upload-artifact@v4
         with:
           name: a7800-linux-x64
-          path: dist/*.tar.gz
+          path: dist/*.zip
+
+  windows:
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            git make zip mingw-w64-x86_64-gcc mingw-w64-x86_64-python mingw-w64-x86_64-binutils
+      - name: Build
+        run: scripts/build.sh "${GITHUB_REF_NAME//\//-}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: a7800-windows-x64
+          path: dist/*.zip
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15        # Apple Silicon
+            name: macos-arm64
+          - runner: macos-15-intel  # Intel
+            name: macos-x64
+    runs-on: ${{ matrix.runner }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build SDL2 (static, so the program doesn't need Homebrew)
+        run: |
+          curl -fsSL -o sdl.tar.gz "https://github.com/libsdl-org/SDL/releases/download/release-$SDL2_VERSION/SDL2-$SDL2_VERSION.tar.gz"
+          tar xzf sdl.tar.gz
+          cmake -S SDL2-$SDL2_VERSION -B sdl-build -DCMAKE_BUILD_TYPE=Release -DSDL_SHARED=OFF -DSDL_STATIC=ON \
+            -DCMAKE_INSTALL_PREFIX="$HOME/sdl2"
+          cmake --build sdl-build -j"$(sysctl -n hw.ncpu)"
+          cmake --install sdl-build
+      - name: Build
+        run: SDL2_PREFIX="$HOME/sdl2" scripts/build.sh "${GITHUB_REF_NAME//\//-}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: a7800-${{ matrix.name }}
+          path: dist/*.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.zip
+          generate_release_notes: true
